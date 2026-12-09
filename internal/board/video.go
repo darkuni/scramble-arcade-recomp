@@ -93,7 +93,7 @@ func NewGfx(gfx, prom []byte) *Gfx {
 	scale := 224 / (rg[0] + rg[1] + rg[2])
 	for i := 0; i < 32; i++ {
 		v := prom[i]
-		b := func(n uint) float64 { return float64(v>>n&1) }
+		b := func(n uint) float64 { return float64(v >> n & 1) }
 		r := scale * (rg[0]*b(0) + rg[1]*b(1) + rg[2]*b(2))
 		gr := scale * (rg[0]*b(3) + rg[1]*b(4) + rg[2]*b(5))
 		bb := scale * (bl[0]*b(6) + bl[1]*b(7))
@@ -135,7 +135,13 @@ var (
 )
 
 // Render draws the frame into dst (RawW x RawH, unrotated).
-func (b *Board) Render(g *Gfx, dst *image.RGBA) {
+func (b *Board) Render(g *Gfx, dst *image.RGBA) { b.render(g, dst, false) }
+
+// RenderHUD draws the frame without sprites (and anything else that moves
+// over the read-outs), for lifting the HUD into the side bars.
+func (b *Board) RenderHUD(g *Gfx, dst *image.RGBA) { b.render(g, dst, true) }
+
+func (b *Board) render(g *Gfx, dst *image.RGBA, hud bool) {
 	bg := black
 	if b.BlueOn {
 		bg = blue
@@ -148,7 +154,7 @@ func (b *Board) Render(g *Gfx, dst *image.RGBA) {
 			p := dst.Pix[o+4*x : o+4*x+4 : o+4*x+4]
 			p[0], p[1], p[2], p[3] = bg.R, bg.G, bg.B, 255
 		}
-		if b.StarsOn && (b.StarBlnk&3 != 2 || line&2 != 0) {
+		if !hud && b.StarsOn && (b.StarBlnk&3 != 2 || line&2 != 0) {
 			offs := line * 512
 			for x := 0; x < RawW; x++ {
 				if (line^x>>3)&1 == 0 {
@@ -181,6 +187,9 @@ func (b *Board) Render(g *Gfx, dst *image.RGBA) {
 				}
 			}
 		}
+	}
+	if hud {
+		return
 	}
 	// sprites, lowest number on top; the first 16 pixels are clipped in the
 	// line buffer (17 with the sprite layer's one-pixel offset)
