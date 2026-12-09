@@ -1,0 +1,90 @@
+name: release
+# Publish a GitHub release (Releases > Draft a new release > Publish) and this
+# workflow builds Windows + macOS + Linux and attaches each to it as soon as
+# that build finishes (a slow macOS runner no longer holds up the others).
+# Run manually (Actions > release > Run workflow) to just get the builds as artifacts.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GOFLAGS: -mod=mod
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24'}
+      - name: Build scramble.exe
+        env: {GOOS: windows, GOARCH: amd64, CGO_ENABLED: '0'}
+        run: go build -trimpath -ldflags "-H=windowsgui -s -w" -o scramble.exe ./cmd/scramble
+      - uses: actions/upload-artifact@v4
+        with: {name: scramble-windows, path: scramble.exe}
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" scramble.exe --clobber --repo "${{ github.repository }}"
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24'}
+      - name: Build Scramble.app (universal)
+        run: |
+          set -e
+          APP="dist/Scramble.app"
+          mkdir -p "$APP/Contents/MacOS"
+          CGO_ENABLED=1 GOARCH=arm64 go build -ldflags "-s -w" -o dist/scramble-arm64 ./cmd/scramble
+          CGO_ENABLED=1 GOARCH=amd64 go build -ldflags "-s -w" -o dist/scramble-amd64 ./cmd/scramble
+          lipo -create -output "$APP/Contents/MacOS/scramble" dist/scramble-arm64 dist/scramble-amd64
+          cat > "$APP/Contents/Info.plist" <<'PL'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>scramble</string>
+          <key>CFBundleIdentifier</key><string>local.scramble</string>
+          <key>CFBundleName</key><string>Scramble</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PL
+          codesign --force --deep -s - "$APP"
+          cd dist && zip -qry ../Scramble-mac.zip "Scramble.app"
+      - uses: actions/upload-artifact@v4
+        with: {name: scramble-mac, path: Scramble-mac.zip}
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" Scramble-mac.zip --clobber --repo "${{ github.repository }}"
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24'}
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev libasound2-dev
+      - name: Build scramble (linux/amd64, SteamOS compatible)
+        env: {GOOS: linux, GOARCH: amd64, CGO_ENABLED: '1'}
+        run: |
+          go build -trimpath -ldflags "-s -w" -o scramble ./cmd/scramble
+          tar -czf Scramble-linux.tar.gz scramble
+      - uses: actions/upload-artifact@v4
+        with: {name: scramble-linux, path: Scramble-linux.tar.gz}
+      - name: Attach to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" Scramble-linux.tar.gz --clobber --repo "${{ github.repository }}"
