@@ -8,8 +8,8 @@ import "github.com/darkuni/scramble-arcade-recomp/internal/dipui"
 var DIPSpec = &dipui.Spec{
 	Title: "SCRAMBLE DIP SWITCHES",
 	Banks: []dipui.Bank{
-		{Name: "IN1", Port: "IN1", Default: DefaultDSW1, Switch: dipui.Straight},
-		{Name: "IN2", Port: "IN2", Default: DefaultDSW2, Switch: dipui.Straight},
+		{Name: "SW IN1", Port: "IN1", Default: DefaultDSW1, Switch: [8]int{1, 2}},
+		{Name: "SW IN2", Port: "IN2", Default: DefaultDSW2, Switch: [8]int{0, 3, 4, 5}},
 	},
 	Fields: []dipui.Field{
 		{Bank: 0, Mask: 0x03, Name: "LIVES", Settings: []dipui.Setting{{Value: 0x00, Name: "3"}, {Value: 0x01, Name: "4"}, {Value: 0x02, Name: "5"}, {Value: 0x03, Name: "255 (CHEAT)", Warn: true}}},
