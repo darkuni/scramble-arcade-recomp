@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/darkuni/scramble-arcade-recomp/internal/hiscore"
 	"image"
 	"os"
 	"path/filepath"
@@ -58,6 +59,7 @@ type Cabinet struct {
 	pad    padTracker
 	ring   *ring
 	tr     *stats.Tracker
+	hi     *hiscore.Table // the high-score table, kept between sessions
 	ach    *achieve.Engine
 	run    achRun // this game's achievement progress
 	frames int
@@ -260,6 +262,7 @@ func (a *Cabinet) Update() error {
 	a.ring.write(a.b.DrainSamples())
 	a.tr.Frame()
 	a.updateAchievements()
+	a.hi.Frame()
 	a.frames++
 	if a.toastT > 0 {
 		a.toastT--
@@ -489,6 +492,12 @@ func New(opt Options) (*Cabinet, error) {
 		embedded: opt.Embedded,
 	}
 	a.ach = achieve.New(achievementGame, achievementList, ctx)
+	{
+		mem := a.b.RAM[:] // MAME hiscore.dat's scramble entry
+		a.hi = hiscore.New("scramble",
+			hiscore.Region{Mem: mem, Off: 0x200, Len: 0x1e, Start: 0x00, End: 0x01},
+			hiscore.Region{Mem: mem, Off: 0x0a8, Len: 0x3, Start: 0x00, End: 0x01})
+	}
 	a.dip = dipui.New(board.DIPSpec, func(i int) byte {
 		if i == 0 {
 			return b.DSW1
